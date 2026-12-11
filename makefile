@@ -54,6 +54,7 @@ LIB_SOURCES   = corBaseInit.c          \
                 corBase64UrlDecode.c   \
                 corDaemonize.c         \
                 corUriPasswordMask.c   \
+                corUriHasUserinfo.c    \
                 corHeaderIsCredential.c \
                 corLinux.c             \
                 corExePath.c           \

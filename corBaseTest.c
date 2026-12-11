@@ -34,6 +34,7 @@
 #include "corBase/corSizeText.h"             // corSizeText
 #include "corBase/corStringSplit.h"          // corStringSplit
 #include "corBase/corUriPasswordMask.h"      // corUriPasswordMask
+#include "corBase/corUriHasUserinfo.h"       // corUriHasUserinfo
 #include "corBase/corHeaderIsCredential.h"   // corHeaderIsCredential
 #include "corBase/version.h"                 // CORBASE_VERSION
 
@@ -682,6 +683,13 @@ int main(void)
   check(strcmp(corUriPasswordMask("mongodb://u:s3cret@localhost", masked, 12), "mongodb://u") == 0, "corUriPasswordMask: cut to the buffer");
   check(strcmp(corUriPasswordMask("u:p@proxy:3128", masked, sizeof(masked)), "u:***@proxy:3128") == 0, "corUriPasswordMask: no scheme");
   check(strcmp(corUriPasswordMask(NULL, masked, sizeof(masked)), "") == 0, "corUriPasswordMask: NULL");
+
+  check(corUriHasUserinfo("http://u:p@h:8080/x") == true, "corUriHasUserinfo: user:password@");
+  check(corUriHasUserinfo("https://u@h/x") == true, "corUriHasUserinfo: user@, no password");
+  check(corUriHasUserinfo("http://h:8080/users/@me?a=b@c#d@e") == false, "corUriHasUserinfo: an '@' in the path, the query, the fragment");
+  check(corUriHasUserinfo("http://h:8080") == false, "corUriHasUserinfo: none");
+  check(corUriHasUserinfo("urn:ngsi-ld:self") == false, "corUriHasUserinfo: no authority");
+  check(corUriHasUserinfo(NULL) == false, "corUriHasUserinfo: NULL");
 
   check(corHeaderIsCredential("Authorization") && corHeaderIsCredential("fiware-token") && corHeaderIsCredential("SET-COOKIE"), "corHeaderIsCredential: any case");
   check(!corHeaderIsCredential("Content-Type") && !corHeaderIsCredential("Authorizatio") && !corHeaderIsCredential("Authorizations") && !corHeaderIsCredential(NULL), "corHeaderIsCredential: not a prefix, not another header");
