@@ -292,9 +292,10 @@ typedef struct CollElem
 {
   uint32_t     primary;
   uint8_t      secondary;
-  uint8_t      tertiary;
+  uint8_t      tertiary;    // the order of the variants of a letter: 0 lowercase, 2 uppercase, 4 a variant without case (ª, ¹)
   const char*  digits;      // -u-kn: the run of digits this element stands for; NULL otherwise
   int          digitsLen;
+  uint8_t      upper;       // 1: an uppercase letter - what -u-kf compares before the tertiary weight
 } CollElem;
 
 
@@ -366,6 +367,7 @@ static bool collNext(CollIter* itP, CollElem* eP)
 
     eP->secondary = 0;
     eP->tertiary  = 0;
+    eP->upper     = 0;
     eP->digits    = NULL;
     eP->digitsLen = 0;
 
@@ -392,41 +394,41 @@ static bool collNext(CollIter* itP, CollElem* eP)
     uint32_t cp = utf8Next(&itP->s);
 
     if ((cp >= 'a') && (cp <= 'z'))      { eP->primary = L(cp);                  return true; }
-    if ((cp >= 'A') && (cp <= 'Z'))      { eP->primary = L(cp - 'A' + 'a');      eP->tertiary = 1; return true; }
+    if ((cp >= 'A') && (cp <= 'Z'))      { eP->primary = L(cp - 'A' + 'a');      eP->tertiary = 2; eP->upper = 1; return true; }
     if (cp > 0x17F)                      { eP->primary = OTHER_PRIMARY + cp;     return true; }
     if (cp < 0xC0)
     {
-      if (symbolRankV[cp] != 0)          { eP->primary = 0x100 + symbolRankV[cp]; eP->tertiary = (cp == 0xA0); return true; }
+      if (symbolRankV[cp] != 0)          { eP->primary = 0x100 + symbolRankV[cp]; eP->tertiary = (cp == 0xA0) ? 4 : 0; return true; }
       if ((cp < 0x20) || ((cp >= 0x7F) && (cp < 0xA0)) || (cp == 0xAD))      continue;   // ignorable
 
       switch (cp)                        // the rest of U+00A0-U+00BF: digits and letters in disguise
       {
-      case 0xB9: eP->primary = DIGIT_PRIMARY + 1;  eP->tertiary = 1; return true;   // ¹
-      case 0xB2: eP->primary = DIGIT_PRIMARY + 2;  eP->tertiary = 1; return true;   // ²
-      case 0xB3: eP->primary = DIGIT_PRIMARY + 3;  eP->tertiary = 1; return true;   // ³
+      case 0xB9: eP->primary = DIGIT_PRIMARY + 1;  eP->tertiary = 4; return true;   // ¹
+      case 0xB2: eP->primary = DIGIT_PRIMARY + 2;  eP->tertiary = 4; return true;   // ²
+      case 0xB3: eP->primary = DIGIT_PRIMARY + 3;  eP->tertiary = 4; return true;   // ³
       case 0xBC:   // ¼: 1 ⁄ 4
         eP->primary   = DIGIT_PRIMARY + 1;
-        eP->tertiary  = 1;
-        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 1, NULL, 0 };
-        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 4, 0, 1, NULL, 0 };
+        eP->tertiary  = 4;
+        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 4, NULL, 0, 0 };
+        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 4, 0, 4, NULL, 0, 0 };
         itP->pendingN = 2;
         return true;
       case 0xBD:   // ½: 1 ⁄ 2
         eP->primary   = DIGIT_PRIMARY + 1;
-        eP->tertiary  = 1;
-        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 1, NULL, 0 };
-        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 2, 0, 1, NULL, 0 };
+        eP->tertiary  = 4;
+        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 4, NULL, 0, 0 };
+        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 2, 0, 4, NULL, 0, 0 };
         itP->pendingN = 2;
         return true;
       case 0xBE:   // ¾: 3 ⁄ 4
         eP->primary   = DIGIT_PRIMARY + 3;
-        eP->tertiary  = 1;
-        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 1, NULL, 0 };
-        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 4, 0, 1, NULL, 0 };
+        eP->tertiary  = 4;
+        itP->nextV[0] = (CollElem) { 0x100 + symbolRankV['~'] + 1, 0, 4, NULL, 0, 0 };
+        itP->nextV[1] = (CollElem) { DIGIT_PRIMARY + 4, 0, 4, NULL, 0, 0 };
         itP->pendingN = 2;
         return true;
-      case 0xAA: eP->primary = L('a');             eP->tertiary = 2; return true;   // ª
-      case 0xBA: eP->primary = L('o');             eP->tertiary = 2; return true;   // º
+      case 0xAA: eP->primary = L('a');             eP->tertiary = 4; return true;   // ª
+      case 0xBA: eP->primary = L('o');             eP->tertiary = 4; return true;   // º
       case 0xB5: eP->primary = OTHER_PRIMARY + 0x3BC;               return true;   // µ is the Greek μ
       default:   eP->primary = OTHER_PRIMARY + cp;                   return true;
       }
@@ -442,7 +444,8 @@ static bool collNext(CollIter* itP, CollElem* eP)
 
     eP->primary   = wP->primary;
     eP->secondary = wP->secondary;
-    eP->tertiary  = wP->upper;
+    eP->tertiary  = 2 * wP->upper;
+    eP->upper     = wP->upper;
 
     if (itP->collP->tailoring == CorCollationSwedish)
     {
@@ -464,10 +467,10 @@ static bool collNext(CollIter* itP, CollElem* eP)
       case 0xDC: case 0xFC:                              eP->primary = L('y');     eP->secondary = 40; break;   // ü - after every accented y
       case 0x170: case 0x171:                            eP->primary = L('y');     eP->secondary = 41; break;   // ű
       case 0xDE: case 0xFE:                                                                                    // þ
-        eP->primary   = L('t');                // CLDR: &t<<<þ/h - a t, apart only at the third level
+        eP->primary   = L('t');                // CLDR: &t<<<þ/h - a t, apart only at the third level: t < þ < T < Þ
         eP->secondary = 0;
-        eP->tertiary  = 2 + wP->upper;
-        itP->nextV[0] = (CollElem) { L('h'), 0, 0, NULL, 0 }; itP->pendingN = 1;
+        eP->tertiary  = 1 + 2 * wP->upper;
+        itP->nextV[0] = (CollElem) { L('h'), 0, 0, NULL, 0, 0 }; itP->pendingN = 1;
         return true;
       }
     }
@@ -480,7 +483,7 @@ static bool collNext(CollIter* itP, CollElem* eP)
       if ((cp == 0xC4) || (cp == 0xE4) || (cp == 0xD6) || (cp == 0xF6) || (cp == 0xDC) || (cp == 0xFC))
       {
         eP->secondary = 0;
-        itP->nextV[0] = (CollElem) { L('e'), 1, 0, NULL, 0 };
+        itP->nextV[0] = (CollElem) { L('e'), 1, 0, NULL, 0, 0 };
         itP->pendingN = 1;
         return true;
       }
@@ -488,7 +491,7 @@ static bool collNext(CollIter* itP, CollElem* eP)
 
     if ((wP->expansion != 0) && (eP->primary == wP->primary))   // a tailoring that made it a letter of its own: no expansion
     {
-      itP->nextV[0] = (CollElem) { wP->expansion, eP->secondary, eP->tertiary, NULL, 0 }; itP->pendingN = 1;
+      itP->nextV[0] = (CollElem) { wP->expansion, eP->secondary, eP->tertiary, NULL, 0, eP->upper }; itP->pendingN = 1;
     }
 
     return true;
@@ -520,8 +523,8 @@ static int digitsCompare(const char* a, int aLen, const char* b, int bLen)
 //
 static int levelCompare(const char* a, const char* b, const CorCollation* collP, int level)
 {
-  CollIter  ia = { (const unsigned char*) a, collP, 0, { { 0, 0, 0, NULL, 0 } } };
-  CollIter  ib = { (const unsigned char*) b, collP, 0, { { 0, 0, 0, NULL, 0 } } };
+  CollIter  ia = { (const unsigned char*) a, collP, 0, { { 0, 0, 0, NULL, 0, 0 } } };
+  CollIter  ib = { (const unsigned char*) b, collP, 0, { { 0, 0, 0, NULL, 0, 0 } } };
   CollElem  ea;
   CollElem  eb;
 
@@ -550,8 +553,15 @@ static int levelCompare(const char* a, const char* b, const CorCollation* collP,
       if (ea.secondary != eb.secondary)
         return (ea.secondary < eb.secondary) ? -1 : 1;
     }
-    else if (ea.tertiary != eb.tertiary)
-      return (ea.tertiary < eb.tertiary) ? -1 : 1;
+    else
+    {
+      // -u-kf (ICU's caseFirst): the case first, then the rest of the third level
+      if ((collP->caseFirst != CorCollationCaseFirstOff) && (ea.upper != eb.upper))
+        return ((ea.upper == 1) == (collP->caseFirst == CorCollationCaseFirstUpper)) ? -1 : 1;
+
+      if (ea.tertiary != eb.tertiary)
+        return (ea.tertiary < eb.tertiary) ? -1 : 1;
+    }
   }
 }
 
@@ -594,6 +604,7 @@ void corCollationParse(const char* tag, CorCollation* collP)
 {
   collP->tailoring = CorCollationRoot;
   collP->numeric   = false;
+  collP->caseFirst = CorCollationCaseFirstOff;
 
   if ((tag == NULL) || (*tag == 0))
     return;
@@ -635,6 +646,8 @@ void corCollationParse(const char* tag, CorCollation* collP)
       {
         if (subtagIs(key, keyLen, "kn"))
           collP->numeric = !subtagIs(p, len, "false");
+        else if (subtagIs(key, keyLen, "kf"))
+          collP->caseFirst = subtagIs(p, len, "upper") ? CorCollationCaseFirstUpper : subtagIs(p, len, "lower") ? CorCollationCaseFirstLower : CorCollationCaseFirstOff;
         else if (subtagIs(key, keyLen, "co") && subtagIs(p, len, "phonebk"))
           phonebook = true;
       }
