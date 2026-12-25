@@ -318,21 +318,32 @@ bool corCoLoopEvent(void* ptr, uint32_t events)
 void corCoLoopExpire(void)
 {
   //
-  // The woken first: each resumes in turn - and may wake others, which join the queue
+  // The woken first: each resumes in turn - the ones woken before this call; those they wake join the queue for
+  // the next call (two coroutines that wake each other would else keep the loop here)
   //
-  while (readyQ != NULL)
-  {
-    CoWait* wP = readyQ;
+  CoWait* wokenP = readyQ;
 
-    readyQ   = wP->next;
+  readyQ = NULL;
+
+  while (wokenP != NULL)
+  {
+    CoWait* wP = wokenP;
+
+    wokenP   = wP->next;
     wP->next = NULL;
     corCoLoopResume(wP->coP);
   }
 
+  //
+  // Then the waits whose time is up - up at this call's start: one a resumed coroutine arms again is the next
+  // call's, even if its time is up before this one ends (a short timer armed again and again would else keep the
+  // loop here, never back to its epoll_wait)
+  //
+  long long now = nowMs();
+
   while (true)
   {
-    long long now = nowMs();
-    CoWait*   wP  = timed;
+    CoWait* wP = timed;
 
     while ((wP != NULL) && (wP->deadline > now))
       wP = wP->next;
