@@ -510,6 +510,26 @@ void corCoLoopWake(void* handle)
 
 // -----------------------------------------------------------------------------
 //
+// corCoMutexLock -
+//
+void corCoMutexLock(pthread_mutex_t* mutexP)
+{
+  void* handle = NULL;
+
+  while (pthread_mutex_trylock(mutexP) != 0)
+  {
+    if (corCoLoopPark(&handle, 1) < 0)           // not in a coroutine of a loop: nothing else to run here
+    {
+      pthread_mutex_lock(mutexP);
+      return;
+    }
+  }
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // corCoLoopCancel -
 //
 void corCoLoopCancel(void)

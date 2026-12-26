@@ -422,6 +422,64 @@ static void corCoBlockingTest(void)
 
 // -----------------------------------------------------------------------------
 //
+// corCoMutexLock - two coroutines of one thread take one mutex, the first waits with it held
+//
+static pthread_mutex_t coMutex = PTHREAD_MUTEX_INITIALIZER;
+static int             coMutexOrder[4];
+static int             coMutexN = 0;
+
+static void coMutexHolder(void* arg)
+{
+  (void) arg;
+  corCoMutexLock(&coMutex);
+  coMutexOrder[coMutexN++] = 1;
+  corCoLoopWait(-1, 0, 50, NULL);                        // waits with the mutex held, as a database call does
+  coMutexOrder[coMutexN++] = 2;
+  pthread_mutex_unlock(&coMutex);
+}
+
+static void coMutexWanter(void* arg)
+{
+  (void) arg;
+  corCoMutexLock(&coMutex);                              // a pthread_mutex_lock here: the thread hangs
+  coMutexOrder[coMutexN++] = 3;
+  pthread_mutex_unlock(&coMutex);
+}
+
+static void corCoMutexLockTest(void)
+{
+  int    efd = epoll_create1(0);
+  double t0;
+
+  corCoLoopInit(efd);
+  t0 = nowSeconds();
+
+  corCoLoopResume(corCoCreate(coMutexHolder, NULL));
+  corCoLoopResume(corCoCreate(coMutexWanter, NULL));
+
+  struct epoll_event evV[8];
+
+  while (((nowSeconds() - t0) < 2.0) && (coMutexN < 3))
+  {
+    int n = epoll_wait(efd, evV, 8, corCoLoopTimeoutMs());
+    for (int i = 0; i < n; i++)
+      corCoLoopEvent(evV[i].data.ptr, evV[i].events);
+    corCoLoopExpire();
+  }
+
+  check((coMutexN == 3) && (coMutexOrder[0] == 1) && (coMutexOrder[1] == 2) && (coMutexOrder[2] == 3),
+        "corCoMutexLock: a coroutine waits for a mutex another coroutine of its thread holds across a wait");
+
+  corCoMutexLock(&coMutex);                              // not in a coroutine: pthread_mutex_lock
+  check(pthread_mutex_trylock(&coMutex) != 0, "corCoMutexLock: outside a coroutine, a plain lock");
+  pthread_mutex_unlock(&coMutex);
+  close(efd);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // corCoLoopPark / Wake - a coroutine woken by another; one that nobody wakes times out
 //
 static void* parkHandle   = NULL;
@@ -697,6 +755,7 @@ int main(void)
   corCoTest();
   corCoLoopTest();
   corCoBlockingTest();
+  corCoMutexLockTest();
   corCoParkTest();
   corCoLoopCancelTest();                                 // the last loop test: a cancel is for good
   corDaemonizeTest();
