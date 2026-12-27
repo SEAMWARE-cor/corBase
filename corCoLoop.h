@@ -27,6 +27,7 @@
 // A waiting coroutine's epoll entry carries a pointer with its lowest bit set - the loop's own entries
 // (connections, listeners) are pointers to aligned structs, lowest bit clear.
 //
+#include <pthread.h>                    // pthread_mutex_t
 #include <stdbool.h>                    // bool
 #include <stdint.h>                     // uint32_t
 
@@ -123,6 +124,21 @@ extern void corCoBlocking(void (*fn)(void*), void* arg);
 //
 extern int  corCoLoopPark(void** handleP, int timeoutMs);
 extern void corCoLoopWake(void* handle);
+
+
+
+// -----------------------------------------------------------------------------
+//
+// corCoMutexLock - pthread_mutex_lock for a section that may wait (a database, a socket) while it holds
+// the mutex
+//
+// A coroutine that yields with a mutex held keeps it while the loop runs the next coroutine of the
+// thread; a plain pthread_mutex_lock there would block the thread on a lock only that thread can give
+// back. Inside a coroutine of this thread's loop: as long as the mutex is taken, the coroutine parks for
+// a millisecond and tries again, the loop serving the rest. Anywhere else: pthread_mutex_lock. Unlock
+// with pthread_mutex_unlock - a coroutine stays on its thread, so the thread that locked unlocks.
+//
+extern void corCoMutexLock(pthread_mutex_t* mutexP);
 
 
 
