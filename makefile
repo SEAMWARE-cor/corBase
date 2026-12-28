@@ -73,14 +73,25 @@ CFLAGS       += -DCOR_T_ON
 endif
 OBJDIR        = obj/$(BUILD)
 OBJECTS       = $(LIB_SOURCES:%.c=$(OBJDIR)/%.o)
-DEPS          = $(OBJECTS:.o=.d) $(OBJDIR)/corBaseTest.d
+DEPS          = $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d)
 
 #
-# corBaseTest - a smoke test of the library, built with it so it can never rot.
-# It stays in obj/: it is not a tool, and nothing installs it.
+# corBaseTest - the unit tests: test/<source>Test.c, one per source file, and the runner every cor library uses for its
+# own (corUnitTest.c - in no archive). `make test` builds and runs them; they stay in obj/.
 #
 TEST          = $(OBJDIR)/corBaseTest
-TEST_LIBS     = -lm                                  # clock_gettime is in libc (glibc 2.17); macOS has no librt
+TEST_SOURCES  = $(wildcard test/*Test.c) corUnitTest.c
+TEST_OBJECTS  = $(TEST_SOURCES:%.c=$(OBJDIR)/%.o)
+TEST_LIBS     = -lm -lpthread $(TEST_LDFLAGS)
+
+#
+# The mocks - test/mocks.h names the system's functions that a test can replace: the linker sends the calls to them
+#
+ifeq ($(shell uname -s),Linux)
+TEST_SOURCES += test/mocks.c
+MOCKS         = $(shell awk -F', *' '/^COR_MOCK/ { print $$2 }' test/mocks.h)
+TEST_LIBS    += $(MOCKS:%=-Wl,--wrap=%)
+endif
 
 #
 # The tools - small number converters (hex/ascii/int), one source file each.
@@ -97,7 +108,7 @@ TOOLS         = $(TOOL_NAMES:%=$(OBJDIR)/tools/%)
 # the staged file gets a new mtime, so whatever links it relinks. Copied and renamed, so a process
 # that has the .so mapped keeps the old file.
 #
-all: $(OBJDIR)/$(LIB) $(OBJDIR)/$(LIB_SO) $(TEST) $(TOOLS)
+all: $(OBJDIR)/$(LIB) $(OBJDIR)/$(LIB_SO) $(TOOLS)
 	@cp -f $(OBJDIR)/$(LIB) $(LIB).tmp && mv -f $(LIB).tmp $(LIB)
 	@cp -f $(OBJDIR)/$(LIB_SO) $(LIB_SO).tmp && mv -f $(LIB_SO).tmp $(LIB_SO)
 
@@ -124,7 +135,7 @@ $(OBJDIR)/.flags: FORCE
 	@echo '$(CC) $(CFLAGS)' | cmp -s - $@ || echo '$(CC) $(CFLAGS)' > $@
 
 $(OBJDIR)/%.o: %.c $(OBJDIR)/.flags
-	@mkdir -p $(OBJDIR)
+	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 #
@@ -139,11 +150,40 @@ $(OBJDIR)/$(LIB): $(OBJECTS)
 $(OBJDIR)/$(LIB_SO): $(OBJECTS)
 	$(CC) -shared -o $@ $(OBJECTS) -lm
 
-$(TEST): $(OBJDIR)/corBaseTest.o $(OBJDIR)/$(LIB)
-	$(CC) -o $@ $< $(OBJDIR)/$(LIB) $(TEST_LIBS)
+$(TEST): $(TEST_OBJECTS) $(OBJDIR)/$(LIB)
+	$(CC) -o $@ $(TEST_OBJECTS) $(OBJDIR)/$(LIB) $(TEST_LIBS)
 
 #
-# arm64-test - the smoke test built for aarch64 and run under QEMU (packages gcc-aarch64-linux-gnu and
+# test            the unit tests; T="<text> ..." - only those with the text in their name: make test T=corCo
+# test-san        under the address and undefined-behaviour sanitizers
+# test-valgrind   under valgrind: an error or a leak fails the test it is in
+# coverage        the lines each source file has, and how many of them the tests ran - in the library, or in the copy a
+#                 test has when it #includes the source for its static functions
+#
+test: $(TEST)
+	$(TEST) $(T)
+
+test-san:
+	$(MAKE) BUILD=san EXTRA_CFLAGS="$(EXTRA_CFLAGS) -DCOR_T_ON -g -U_FORTIFY_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+	        TEST_LDFLAGS="-fsanitize=address,undefined" obj/san/corBaseTest
+	obj/san/corBaseTest $(T)
+
+test-valgrind: $(TEST)
+	valgrind -q --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=9 $(TEST) $(T)
+
+coverage:
+	@rm -rf obj/cov/*.gcda obj/cov/test/*.gcda
+	$(MAKE) BUILD=cov EXTRA_CFLAGS="$(EXTRA_CFLAGS) -DCOR_T_ON --coverage -O0" TEST_LDFLAGS=--coverage obj/cov/corBaseTest
+	obj/cov/corBaseTest > obj/cov/test.log || { cat obj/cov/test.log; exit 1; }
+	@for f in $(LIB_SOURCES); do                                                                                \
+	   { gcov -n -o obj/cov $$f; gcov -n -o obj/cov/test/$$(basename $$f .c)Test.o test/$$(basename $$f .c)Test.c; } 2> /dev/null | \
+	   grep -A1 "^File '\(.*/\)\?$$f'" | sed -n "s/^Lines executed:\([0-9.]*\)% of \([0-9]*\)/\1 \2 $$f/p" |  \
+	   sort -n | tail -1;                                                                                       \
+	 done | sort -n | awk '{ hit += $$1 * $$2 / 100; all += $$2; printf "%6.1f %%  %4d  %s\n", $$1, $$2, $$3 }    \
+	                       END { printf "%6.1f %%  %4d  all\n", 100 * hit / all, all }'
+
+#
+# arm64-test - the unit tests built for aarch64 and run under QEMU (packages gcc-aarch64-linux-gnu and
 # qemu-user). Objects AND archive under obj/arm64 - the test target alone, so nothing is staged: the
 # top-level library is what every sibling links, and an aarch64 one there breaks the next x86 build of
 # all of them.
@@ -179,6 +219,6 @@ clean:
 
 FORCE:
 
-.PHONY: arm64-test all install di ci clean FORCE
+.PHONY: arm64-test test test-san test-valgrind coverage all install di ci clean FORCE
 
 -include $(DEPS)
