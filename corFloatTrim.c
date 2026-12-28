@@ -135,7 +135,11 @@ void corFloatTrim(char* floatString, double d)
     return;
   }
 
-  if (dPart < 0.000000005)
+  //
+  // Whole, as far as 9 decimals go: less than half of the last one. Without an integer part ten times that, for the
+  // exponent rendering: 0.000000004 is 4e-09
+  //
+  if (dPart < ((intPart == 0) ? 0.000000005 : 0.0000000005))
   {
     if ((intPart == 0) && (d != 0))  // Non-zero, but too small for 9 decimals
       shortestRoundTrip(floatString, d);

@@ -30,7 +30,8 @@ int corFileRead(char* base, char* relPath, char** bufP, int* bufLenP)
   char         path[1024];
   struct stat  statBuf;
 
-  snprintf(path, sizeof(path), "%s/%s", base, relPath);
+  if (snprintf(path, sizeof(path), "%s/%s", base, relPath) >= (int) sizeof(path))    // cut, it would be another file's
+    COR_LIB_RE(1, "the path is too long: %.100s/%.100s...", base, relPath);
 
   if (stat(path, &statBuf) == -1)
     COR_LIB_RE(1, "stat(%s): %s", path, strerror(errno));

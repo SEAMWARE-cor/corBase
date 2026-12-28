@@ -16,7 +16,10 @@
 
 // -----------------------------------------------------------------------------
 //
-// corFileSuffixExtract -
+// corFileSuffixExtract - what follows the last dot of a file's name; NULL: no suffix
+//
+// len: the length of fileName, -1 for strlen. destructive: the dot becomes a zero, and the suffix is in fileName;
+// else it is a copy, for the caller to free. A dot in a directory, or the one that starts a hidden file's name, is no suffix.
 //
 extern char* corFileSuffixExtract(char* fileName, int len, bool destructive);
 

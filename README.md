@@ -54,6 +54,7 @@ int corStringSplit(char* s, char delimiter, char** sVec, int sVecLen);
 ```
 
 Splits string into vector of substrings by delimiter. **In-place operation** - replaces delimiters with null terminators. Returns number of items.
+Two delimiters in a row have an empty item between them; one at the end, an empty item after it. Items past `sVecLen` are dropped.
 
 ```c
 char str[] = "a,b,c";
@@ -136,7 +137,7 @@ Reads entire file into allocated buffer. Returns 0 on success.
 char* corFileSuffixExtract(char* fileName, int len, bool destructive);
 ```
 
-Extracts file extension from filename.
+Extracts file extension from filename; NULL if it has none (a dot in a directory, or starting a hidden file's name, is not one).
 
 #### corProgName
 
@@ -154,7 +155,8 @@ Extracts program name from argv[0], stripping directory path. No allocation need
 void corFloatTrim(char* floatString, double d);
 ```
 
-Converts double to string, removes trailing zeros. "14.12300" becomes "14.123".
+Converts double to string: at most 9 decimals, trailing zeros removed. "14.12300" becomes "14.123". 1e21 and more, and
+what 9 decimals cannot show (1e-12), with an exponent.
 inf, -inf and NaN have no JSON rendering and become "null".
 
 ### Time Functions
@@ -340,10 +342,60 @@ corNgsild 200-240, corAlloc 300-303; coraine's own start at 400).
 ## Building
 
 ```bash
-make          # Build the library, obj/<build>/corBaseTest and the tools
+make          # Build the library and the tools
 make clean    # Remove build artifacts
 make install  # Build, and copy the tools to bin/
 ```
+
+## Unit tests
+
+```bash
+make test             # build and run them: obj/<build>/corBaseTest
+make test T=corCo     # only those with the text in their name (<file>.<test>); several: T="corCo corTime"
+make test-san         # under the address and undefined-behaviour sanitizers
+make test-valgrind    # under valgrind: an error or a leak fails the test it is in
+make coverage         # the lines of each source file, and how many of them the tests ran
+make arm64-test       # built for aarch64, run under QEMU
+```
+
+One file per source file, `test/<source>Test.c`:
+
+```c
+COR_TEST(emptyItems)
+{
+  char  s[] = "a,,b";
+  char* v[8];
+
+  COR_CHECK_INT(corStringSplit(s, ',', v, 8), 3);
+  COR_CHECK_STR(v[1], "");
+}
+```
+
+`COR_CHECK` (a condition), `COR_CHECK_INT` and `COR_CHECK_STR` (what it is, what it should be) print the line and both
+values when they fail, and the test goes on. A test registers itself, and runs in a process of its own: one that crashes
+or hangs fails alone. For gdb, `obj/debug/corBaseTest -n <test>` runs it in the program's own process.
+
+What does not fail by itself is made to: `test/mocks.h` lists the system's functions that a test can replace, one
+`COR_MOCK` line each. The linker (`--wrap`) sends the library's calls to the mock, so the library's code stays as it is.
+Until a test sets one, and after the test, the function is the system's own. Linux only.
+
+```c
+static void* noMemory(size_t size) { return NULL; }
+
+COR_TEST(noRoomForAnother)
+{
+  mallocMock = noMemory;
+  COR_CHECK(corCoCreate(coNothing, NULL) == NULL);
+}
+```
+
+The runner (`corUnitTest.h`, `corUnitTest.c`) is for every cor library: its test program is its `test/*Test.c` and
+`../corBase/corUnitTest.c`. It is in no library archive.
+
+The words in `test/corCollateVectors.h` are in the order ICU gives them, written by `test/tools/collateVectors.c`; the
+test needs no ICU.
+
+CI (`.github/workflows/ci.yml`) runs all of this for every pull request, on x86-64 and ARM, and the tests on macOS.
 
 ## Usage Example
 
