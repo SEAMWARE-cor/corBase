@@ -17,6 +17,21 @@
 #include <unistd.h>                     // sysconf
 #include <sys/mman.h>                   // mmap, mprotect, munmap
 
+//
+// valgrind takes a jump of less than 2 MB of the stack pointer for the same stack growing or shrinking, and marks
+// what lies between as unaddressable: every use of a coroutine's stack an error, and what it points at leaked. It is
+// told of each stack instead - a few instructions with no effect when not under valgrind. Not installed: no macros.
+//
+#if defined(__has_include)
+#if __has_include(<valgrind/valgrind.h>)
+#include <valgrind/valgrind.h>          // VALGRIND_STACK_REGISTER, VALGRIND_STACK_DEREGISTER
+#endif
+#endif
+#ifndef VALGRIND_STACK_REGISTER
+#define VALGRIND_STACK_REGISTER(lowP, highP)  0
+#define VALGRIND_STACK_DEREGISTER(id)         (void) (id)
+#endif
+
 #include "corBase/corCo.h"              // Own interface
 
 
@@ -166,6 +181,7 @@ struct CorCo
   void*          userData;
   bool           finished;
   char*          stackP;                                // the mapping - guard page included
+  unsigned int   stackId;                               // valgrind's id of it
   CorCo*         next;                                  // in the pool
 };
 
@@ -265,6 +281,19 @@ static char* stackMap(void)
 
 // -----------------------------------------------------------------------------
 //
+// coFree - a coroutine's stack unmapped, and the coroutine freed
+//
+static void coFree(CorCo* coP)
+{
+  VALGRIND_STACK_DEREGISTER(coP->stackId);
+  munmap(coP->stackP, CORCO_STACK_SIZE);
+  free(coP);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // poolRelease - unmap and free the ending thread's pool (a pthread key destructor)
 //
 // The pool is thread-local: a thread that ends (an HTTP loop at shutdown) leaves it unreachable - up to
@@ -282,8 +311,7 @@ static void poolRelease(void* unused)
     CorCo* coP = pool;
 
     pool = coP->next;
-    munmap(coP->stackP, CORCO_STACK_SIZE);
-    free(coP);
+    coFree(coP);
   }
 
   poolSize = 0;
@@ -316,8 +344,7 @@ static void coRelease(CorCo* coP)
     return;
   }
 
-  munmap(coP->stackP, CORCO_STACK_SIZE);
-  free(coP);
+  coFree(coP);
 }
 
 
@@ -345,6 +372,8 @@ CorCo* corCoCreate(CorCoFunction fn, void* arg)
       free(coP);
       return NULL;
     }
+
+    coP->stackId = VALGRIND_STACK_REGISTER(coP->stackP, coP->stackP + CORCO_STACK_SIZE - 1);
   }
 
   coP->sp        = frameBuild(coP->stackP + CORCO_STACK_SIZE);
