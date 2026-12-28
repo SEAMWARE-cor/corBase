@@ -36,22 +36,17 @@ int corStringSplit(char* s, char d, char** sVec, int sVecLen)
 
   sVec[sIx++] = s;
 
-  while (*s != 0)
+  for (; *s != 0; s++)
   {
-    if (*s == d)
-    {
-      *s = 0;
-      ++s;
+    if (*s != d)
+      continue;
 
-      if (sIx < sVecLen)
-        sVec[sIx] = s;
-      else
-        return sIx;  // FIXME: Silently stop or return an error?
+    *s = 0;
 
-      ++sIx;
-    }
+    if (sIx >= sVecLen)
+      return sIx;  // FIXME: Silently stop or return an error?
 
-    ++s;
+    sVec[sIx++] = &s[1];
   }
 
   return sIx;

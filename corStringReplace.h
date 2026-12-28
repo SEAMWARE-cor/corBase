@@ -15,7 +15,9 @@
 
 // -----------------------------------------------------------------------------
 //
-// corStringReplace -
+// corStringReplace - 'in' with every 'replace' replaced by 'with', in out (outLen bytes, cut to fit, zero-terminated)
+//
+// An empty 'replace' replaces nothing. Returns out.
 //
 extern char* corStringReplace(const char* in, const char* replace, const char* with, char* out, int outLen);
 

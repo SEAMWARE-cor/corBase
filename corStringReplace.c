@@ -24,7 +24,7 @@ char* corStringReplace(const char* in, const char* replace, const char* with, ch
 
   while (in[inIx] != 0)
   {
-    if (strncmp(&in[inIx], replace, replaceLen) == 0)
+    if ((replaceLen != 0) && (strncmp(&in[inIx], replace, replaceLen) == 0))
     {
       inIx += replaceLen;
       if (withLen != 0)
