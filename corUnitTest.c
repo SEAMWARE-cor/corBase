@@ -151,6 +151,25 @@ bool corUnitTestCheckStr(const char* value, const char* expected, const char* wh
 //
 // testRun - true if the test passed: no check failed, there was one, and the process ended by itself
 //
+// COR_UNIT_TEST_ALARM - seconds a test may run before it is taken for hung and killed. The sanitizer build
+// instruments every memory access and runs several times slower, so a thorough test that fits in 20 s plain
+// needs more there (and more again on a slow arm runner); the cap only exists to catch a real hang, so it is
+// raised under the sanitizer rather than letting a legitimate test trip it. A build may override it with -D.
+//
+#ifndef COR_UNIT_TEST_ALARM
+#  if defined(__SANITIZE_ADDRESS__)              // gcc, and clang's -fsanitize=address
+#    define COR_UNIT_TEST_ALARM 120
+#  elif defined(__has_feature)                   // clang; its __has_feature is only safe to call once defined
+#    if __has_feature(address_sanitizer)
+#      define COR_UNIT_TEST_ALARM 120
+#    else
+#      define COR_UNIT_TEST_ALARM 20
+#    endif
+#  else
+#    define COR_UNIT_TEST_ALARM 20
+#  endif
+#endif
+
 static bool testRun(CorUnitTest* testP, bool ownProcess)
 {
   int status = 0;
@@ -163,7 +182,7 @@ static bool testRun(CorUnitTest* testP, bool ownProcess)
 
     if (pid == 0)
     {
-      alarm(20);
+      alarm(COR_UNIT_TEST_ALARM);
       testP->func();
       mocksReset();
       if (checks == 0)
@@ -180,7 +199,7 @@ static bool testRun(CorUnitTest* testP, bool ownProcess)
     if (WIFSIGNALED(status))
     {
       if (WTERMSIG(status) == SIGALRM)
-        printf("  not done after 20 s\n");
+        printf("  not done after %d s\n", COR_UNIT_TEST_ALARM);
       else
         printf("  killed by signal %d (%s)\n", WTERMSIG(status), strsignal(WTERMSIG(status)));
     }
