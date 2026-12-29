@@ -157,8 +157,14 @@ bool corUnitTestCheckStr(const char* value, const char* expected, const char* wh
 // raised under the sanitizer rather than letting a legitimate test trip it. A build may override it with -D.
 //
 #ifndef COR_UNIT_TEST_ALARM
-#  if defined(__SANITIZE_ADDRESS__) || (defined(__has_feature) && __has_feature(address_sanitizer))
+#  if defined(__SANITIZE_ADDRESS__)              // gcc, and clang's -fsanitize=address
 #    define COR_UNIT_TEST_ALARM 120
+#  elif defined(__has_feature)                   // clang; its __has_feature is only safe to call once defined
+#    if __has_feature(address_sanitizer)
+#      define COR_UNIT_TEST_ALARM 120
+#    else
+#      define COR_UNIT_TEST_ALARM 20
+#    endif
 #  else
 #    define COR_UNIT_TEST_ALARM 20
 #  endif
