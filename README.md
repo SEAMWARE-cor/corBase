@@ -223,6 +223,7 @@ result is cut to `bufSize - 1` bytes. Returns `buf`.
 
 ```c
 int      corCpuCount(void);       // corCpuCount.h - the CPUs this process may run on: affinity mask and cgroup CPU quota, at least 1
+int      corOpenFilesLimit(int wanted);  // corOpenFilesLimit.h - the limit on open files raised to wanted, at most to the hard limit; the limit then
 uint64_t corMemoryLimit(void);    // corMemoryLimit.h - the cgroup memory limit in bytes (the smallest on the way to the root), 0: none
 int      corDaemonize(void);      // corDaemonize.h - fork, setsid, chdir("/"), stdio on /dev/null
 ```

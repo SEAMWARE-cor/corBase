@@ -17,6 +17,7 @@
 #include <stddef.h>                     // size_t
 #include <stdio.h>                      // FILE
 #include <sys/epoll.h>                  // struct epoll_event
+#include <sys/resource.h>               // struct rlimit
 #include <sys/stat.h>                   // struct stat
 #include <sys/types.h>                  // pid_t, mode_t, off_t, ssize_t
 
@@ -38,6 +39,8 @@ COR_MOCK(pid_t, setsid, (void), ())
 COR_MOCK(void, _exit, (int code), (code))
 COR_MOCK(int, sched_getaffinity, (pid_t pid, size_t size, cpu_set_t* setP), (pid, size, setP))
 COR_MOCK(long, sysconf, (int name), (name))
+COR_MOCK(int, getrlimit, (int resource, struct rlimit* limitP), (resource, limitP))
+COR_MOCK(int, setrlimit, (int resource, const struct rlimit* limitP), (resource, limitP))
 COR_MOCK(int, poll, (struct pollfd* fdV, nfds_t fds, int timeout), (fdV, fds, timeout))
 COR_MOCK(int, epoll_ctl, (int efd, int op, int fd, struct epoll_event* evP), (efd, op, fd, evP))
 COR_MOCK(int, eventfd, (unsigned int count, int flags), (count, flags))
