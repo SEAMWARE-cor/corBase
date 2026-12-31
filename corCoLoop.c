@@ -530,6 +530,46 @@ void corCoMutexLock(pthread_mutex_t* mutexP)
 
 // -----------------------------------------------------------------------------
 //
+// corCoRdLock -
+//
+void corCoRdLock(pthread_rwlock_t* lockP)
+{
+  void* handle = NULL;
+
+  while (pthread_rwlock_tryrdlock(lockP) != 0)
+  {
+    if (corCoLoopPark(&handle, 1) < 0)
+    {
+      pthread_rwlock_rdlock(lockP);
+      return;
+    }
+  }
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// corCoWrLock -
+//
+void corCoWrLock(pthread_rwlock_t* lockP)
+{
+  void* handle = NULL;
+
+  while (pthread_rwlock_trywrlock(lockP) != 0)
+  {
+    if (corCoLoopPark(&handle, 1) < 0)
+    {
+      pthread_rwlock_wrlock(lockP);
+      return;
+    }
+  }
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // corCoLoopCancel -
 //
 void corCoLoopCancel(void)
