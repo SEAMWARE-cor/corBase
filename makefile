@@ -49,6 +49,7 @@ LIB_SOURCES   = corBaseInit.c          \
                 corOpenFilesLimit.c    \
                 corFileReadInto.c      \
                 corMemoryLimit.c       \
+                corMemory.c            \
                 corSizeText.c          \
                 corCo.c                \
                 corCoLoop.c            \
