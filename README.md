@@ -228,6 +228,11 @@ uint64_t corMemoryLimit(void);    // corMemoryLimit.h - the cgroup memory limit 
 int      corDaemonize(void);      // corDaemonize.h - fork, setsid, chdir("/"), stdio on /dev/null
 ```
 
+`corMalloc`, `corCalloc`, `corRealloc` and `corStrdup` (corMemory.h) are malloc, calloc, realloc and strdup until
+`corMemoryWaitSet(maxMs, huge, giveUp)` is called. From then on an allocation that fails is tried again for up to `maxMs`
+milliseconds, and `corMemoryShort()` is true meanwhile: a server then takes no new work, and the requests it has end and
+free theirs. One of more than `huge` bytes is NULL at once. After `maxMs`, `giveUp` is called - a server logs and ends there.
+
 `corDaemonize` returns 0 in the detached process and -1 if a step failed; the parent exits (0). Call it
 before the first thread is created - a fork copies only the calling thread.
 

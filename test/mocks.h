@@ -24,6 +24,7 @@
 #include "corBase/corUnitTest.h"        // COR_MOCK
 
 COR_MOCK(void*, malloc, (size_t size), (size))
+COR_MOCK(void*, calloc, (size_t items, size_t size), (items, size))
 COR_MOCK(void*, realloc, (void* p, size_t size), (p, size))
 COR_MOCK(void*, mmap, (void* p, size_t size, int prot, int flags, int fd, off_t offset), (p, size, prot, flags, fd, offset))
 COR_MOCK(int, munmap, (void* p, size_t size), (p, size))
