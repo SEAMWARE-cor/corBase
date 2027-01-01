@@ -144,6 +144,18 @@ extern void corCoMutexLock(pthread_mutex_t* mutexP);
 
 // -----------------------------------------------------------------------------
 //
+// corCoRdLock / corCoWrLock - corCoMutexLock for a read/write lock: pthread_rwlock_rdlock / pthread_rwlock_wrlock
+//
+// For a lock that some section holds across a wait, whether as reader or as writer: EVERYONE that takes it, also those
+// that never wait with it, takes it with these. Unlock with pthread_rwlock_unlock.
+//
+extern void corCoRdLock(pthread_rwlock_t* lockP);
+extern void corCoWrLock(pthread_rwlock_t* lockP);
+
+
+
+// -----------------------------------------------------------------------------
+//
 // corCoLoopCancel - the loop is stopping: no coroutine of it waits for anything any more
 //
 // On the loop's thread, once its own epoll loop has ended. Every coroutine waiting in corCoLoopWait is
